@@ -9,8 +9,9 @@ const navItems: NavItem[] = [
   { to: '/', label: 'Dashboard' },
   { to: '/employees', label: 'Empleados' },
   { to: '/offices', label: 'Sedes' },
-  { to: '/roles', label: 'Cargos' },
+  { to: '/positions', label: 'Cargos' },
   { to: '/departments', label: 'Departamentos' },
+  { to: '/roles', label: 'Roles' },
   { to: '/vacations', label: 'Vacaciones' },
 ]
 

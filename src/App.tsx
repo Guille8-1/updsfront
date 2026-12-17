@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
 import { Layout } from './components/Layout'
+import { CargosPage } from './pages/CargosPage'
 import { DashboardPage } from './pages/DashboardPage'
 import { DepartmentsPage } from './pages/DepartmentsPage'
 import { EmployeesPage } from './pages/EmployeesPage'
@@ -15,8 +16,9 @@ function App() {
           <Route index element={<DashboardPage />} />
           <Route path="employees" element={<EmployeesPage />} />
           <Route path="offices" element={<OfficesPage />} />
-          <Route path="roles" element={<RolesPage />} />
+          <Route path="positions" element={<CargosPage />} />
           <Route path="departments" element={<DepartmentsPage />} />
+          <Route path="roles" element={<RolesPage />} />
           <Route path="vacations" element={<VacationsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

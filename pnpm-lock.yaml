@@ -8,6 +8,12 @@ importers:
 
   .:
     dependencies:
+      datatables.net-dt:
+        specifier: ^3.1.8
+        version: 3.1.8
+      datatables.net-react:
+        specifier: ^2.0.1
+        version: 2.0.1(datatables.net@3.1.8)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -764,6 +770,20 @@ packages:
 
   csstype@3.2.4:
     resolution: {integrity: sha512-PoKaoPzQapnEoqUSnHx1u6W6ku8CVEgKsnpmmzU3m1nwkidpPBQ8V/Zq2+bWNrsOKoKLwTGdbx6xF7BXP1zLVQ==}
+
+  datatables.net-dt@3.1.8:
+    resolution: {integrity: sha512-ZEo7r2VL6YqMGWhBnS/QAjxw08/xcpeOlgEcvH7V3gQJUsRMQoTsjPhCNIgcfjc9FpMH9bDiv8Z/I6mw368wxw==}
+
+  datatables.net-react@2.0.1:
+    resolution: {integrity: sha512-wzV4IVmh1ouAdi6xn5He0s0Xg2jlA8pMnoPukuSwdbly72pru9735dkF3tJq2Rep2VcbAOjy9xWZxthPYEJ65A==}
+    engines: {node: '>=12'}
+    peerDependencies:
+      datatables.net: ^3.0.0
+      react: ^18.3.1 || ^19
+      react-dom: ^18.3.1 || ^19
+
+  datatables.net@3.1.8:
+    resolution: {integrity: sha512-Om8spX39z/egllPF8LMT1nk16b5hKvh+ET3XpBZkKzqlkx9wSh1/wI5qyLR+FlOpAZEBewtBLWbWFKY0k4B+5g==}
 
   debug@4.4.3:
     resolution: {integrity: sha512-RGwwWnwQvkVfavKVt22FGLw+xYSdzARwm0ru6DhTVA3umU5hZc28V3kO4stgYryrTlLpuvgI9GiijltAjNbcqA==}
@@ -2078,6 +2098,18 @@ snapshots:
       srvx: 1.0.10
 
   csstype@3.2.4: {}
+
+  datatables.net-dt@3.1.8:
+    dependencies:
+      datatables.net: 3.1.8
+
+  datatables.net-react@2.0.1(datatables.net@3.1.8)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+    dependencies:
+      datatables.net: 3.1.8
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+
+  datatables.net@3.1.8: {}
 
   debug@4.4.3:
     dependencies:
