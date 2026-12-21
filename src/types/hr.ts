@@ -55,3 +55,104 @@ export interface Sede {
   usuario: string
   status: number
 }
+
+export interface SaldoVacacion {
+  id: number
+  empleado_id: number
+  anio_periodo: number
+  dias_ganados: number
+  dias_tomados: number
+  dias_disponibles?: number
+  usuario?: string
+  modificadoEn?: string | null
+}
+
+export interface SolicitudAusencia {
+  id: number
+  empleado_id: number
+  tipo_ausencia: string
+  fecha_inicio: string
+  fecha_fin: string
+  dias_totales: number
+  estado: string
+  usuario?: string
+  modificadoEn?: string | null
+}
+
+export interface TurnoHorario {
+  id: number
+  nombre: string
+  hora_entrada: string
+  hora_salida: string
+  minutos_tolerancia: number
+  dias_laborales: string
+  empleado_id: number
+  usuario?: string
+  modificadoEn?: string | null
+}
+
+export interface Asistencia {
+  id: number
+  empleado_id: number
+  fecha: string
+  hora_entrada_real: string
+  hora_salida_real: string | null
+  minutos_retraso: number
+  horas_extra: number
+  estado: string
+  usuario?: string
+}
+
+export interface ContratoHistorial {
+  id: number
+  empleado_id: number
+  cargo_id: number
+  departamento_id: number
+  sede_id: number
+  tipo_contrato: string
+  modalidad: string
+  fecha_inicio: string
+  fecha_fin: string | null
+  es_actual: boolean
+  usuario?: string
+}
+
+export interface DocumentoEmpleado {
+  id: number
+  empleado_id: number
+  tipo_documento: string
+  nombre_archivo: string
+  url_almacenamiento: string
+  fecha_subida: string
+  fecha_vencimiento: string | null
+  usuario?: string
+}
+
+export interface ReciboNomina {
+  id: number
+  empleado_id: number
+  total_ingresos: number
+  total_deducciones: number
+  neto_pagar: number
+  fecha_pago: string
+  usuario?: string
+}
+
+export interface ReciboDetalle {
+  id: number
+  recibo_id: number
+  cantidad: number
+  monto_calculado: number
+  usuario?: string
+}
+
+export interface UsuarioSistema {
+  id: number
+  empleado_id: number
+  rol_id: number
+  password_hash: string
+  mfa_activo: boolean
+  ultimo_acceso?: string | null
+  bloqueado: boolean
+  usuario?: string
+}

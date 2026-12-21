@@ -13,6 +13,12 @@ const navItems: NavItem[] = [
   { to: '/departments', label: 'Departamentos' },
   { to: '/roles', label: 'Roles' },
   { to: '/vacations', label: 'Vacaciones' },
+  { to: '/shifts', label: 'Turnos' },
+  { to: '/attendance', label: 'Asistencias' },
+  { to: '/contracts', label: 'Contratos' },
+  { to: '/documents', label: 'Documentos' },
+  { to: '/payroll', label: 'Nómina' },
+  { to: '/users', label: 'Usuarios' },
 ]
 
 export function Navbar() {

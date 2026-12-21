@@ -3,7 +3,15 @@ import { hrApi } from '../api/hrApi'
 import { FormField, inputClassName } from '../components/FormField'
 import { HrDataTable } from '../components/HrDataTable'
 import { PageShell } from '../components/PageShell'
-import type { Sede } from '../types/hr'
+import type { Empleado, Sede } from '../types/hr'
+
+function getEmpleadoNombre(emp: Empleado): string {
+  const raw = emp as unknown as Record<string, unknown>
+  const nombres = String(raw.nombres ?? raw.nombre ?? '')
+  const primerApellido = String(raw.primer_apellido ?? '')
+  const segundoApellido = String(raw.segundo_apellido ?? '')
+  return [nombres, primerApellido, segundoApellido].filter(Boolean).join(' ') || `Empleado #${emp.id}`
+}
 
 interface SedeForm {
   nombre: string
@@ -27,6 +35,7 @@ const DEFAULT_USER = 'admin'
 
 export function OfficesPage() {
   const [sedes, setSedes] = useState<Sede[]>([])
+  const [empleados, setEmpleados] = useState<Empleado[]>([])
   const [form, setForm] = useState<SedeForm>(initialForm)
   const [errors, setErrors] = useState<Partial<Record<keyof SedeForm, string>>>({})
   const [loading, setLoading] = useState(true)
@@ -46,14 +55,22 @@ export function OfficesPage() {
   useEffect(() => {
     let cancelled = false
 
-    hrApi
-      .getSedes()
-      .then((data) => {
-        if (!cancelled) setSedes(data)
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setApiError(err instanceof Error ? err.message : 'Error al cargar sedes.')
+    Promise.allSettled([hrApi.getSedes(), hrApi.getEmpleados()])
+      .then(([sedesRes, empleadosRes]) => {
+        if (cancelled) return
+
+        if (sedesRes.status === 'fulfilled') {
+          setSedes(sedesRes.value)
+        } else {
+          setApiError(
+            sedesRes.reason instanceof Error
+              ? sedesRes.reason.message
+              : 'Error al cargar sedes.',
+          )
+        }
+
+        if (empleadosRes.status === 'fulfilled') {
+          setEmpleados(empleadosRes.value)
         }
       })
       .finally(() => {
@@ -75,7 +92,7 @@ export function OfficesPage() {
 
     const empleadoId = Number(form.empleado_id)
     if (!form.empleado_id || Number.isNaN(empleadoId) || empleadoId < 1) {
-      nextErrors.empleado_id = 'Ingrese un ID de empleado válido.'
+      nextErrors.empleado_id = 'Seleccione un encargado.'
     }
 
     setErrors(nextErrors)
@@ -108,6 +125,11 @@ export function OfficesPage() {
     }
   }
 
+  const empleadoMap = useMemo(
+    () => new Map(empleados.map((emp) => [emp.id, getEmpleadoNombre(emp)])),
+    [empleados],
+  )
+
   const tableData = useMemo(
     () =>
       sedes.map((sede) => ({
@@ -115,11 +137,11 @@ export function OfficesPage() {
         ciudad: sede.ciudad,
         direccion: sede.direccion,
         zona_horaria: sede.zona_horaria,
-        empleado_id: sede.empleado_id,
+        encargado: empleadoMap.get(sede.empleado_id) ?? sede.empleado_id,
         usuario: sede.usuario,
         estado: Number(sede.status) === 1 ? 'Activo' : 'Inactivo',
       })),
-    [sedes],
+    [sedes, empleadoMap],
   )
 
   const columns = useMemo(
@@ -128,7 +150,7 @@ export function OfficesPage() {
       { title: 'Ciudad', data: 'ciudad' },
       { title: 'Dirección', data: 'direccion' },
       { title: 'Zona Horaria', data: 'zona_horaria' },
-      { title: 'Encargado ID', data: 'empleado_id' },
+      { title: 'Encargado', data: 'encargado' },
       { title: 'Usuario', data: 'usuario' },
       { title: 'Estado', data: 'estado' },
     ],
@@ -192,19 +214,23 @@ export function OfficesPage() {
 
             <FormField
               id="sede-empleado"
-              label="ID Empleado Encargado"
+              label="Encargado"
               required
               error={errors.empleado_id}
             >
-              <input
+              <select
                 id="sede-empleado"
-                type="number"
-                min={1}
-                placeholder="Ej. 1"
                 value={form.empleado_id}
                 onChange={(e) => setForm({ ...form, empleado_id: e.target.value })}
                 className={inputClassName}
-              />
+              >
+                <option value="">Seleccione un encargado</option>
+                {empleados.map((emp) => (
+                  <option key={emp.id} value={emp.id}>
+                    {getEmpleadoNombre(emp)}
+                  </option>
+                ))}
+              </select>
             </FormField>
 
             <FormField id="sede-status" label="Estado">
@@ -222,7 +248,7 @@ export function OfficesPage() {
 
           {apiError && (
             <p className="mt-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-              {"Testeando mi error de conexion"}
+              {apiError}
             </p>
           )}
 
