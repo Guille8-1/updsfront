@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { hrApi } from '../api/hrApi'
+import { getEmpleadoNombre, getEntityId, hrApi } from '../api/hrApi'
 import { FormField, inputClassName } from '../components/FormField'
 import { HrDataTable } from '../components/HrDataTable'
 import { PageShell } from '../components/PageShell'
-import type { Cargo, Departamento, Empleado, Rol, Sede } from '../types/hr'
+import type { Cargo, Departamento, Empleado, Sede } from '../types/hr'
 
 type EmpleadoForm = Omit<Empleado, 'id' | 'usuario'>
 
@@ -27,6 +27,7 @@ const initialForm: EmpleadoForm = {
   departamento_id: '',
   cargo_id: '',
   rol_id: '',
+  rol_nombre:''
 }
 
 export function EmployeesPage() {
@@ -34,12 +35,19 @@ export function EmployeesPage() {
   const [sedesOptions, setSedesOptions] = useState<Sede[]>([])
   const [departamentosOptions, setDepartamentosOptions] = useState<Departamento[]>([])
   const [cargosOptions, setCargosOptions] = useState<Cargo[]>([])
-  const [rolesOptions, setRolesOptions] = useState<Rol[]>([])
   const [form, setForm] = useState<EmpleadoForm>(initialForm)
   const [errors, setErrors] = useState<Partial<Record<keyof EmpleadoForm, string>>>({})
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [apiError, setApiError] = useState<string | null>(null)
+  const [updateForm, setUpdateForm] = useState({
+    id: '',
+    banco_nombre: '',
+    numero_cuenta_bancaria: '',
+  })
+  const [editId, setEditId] = useState('')
+  const [editForm, setEditForm] = useState<EmpleadoForm>(initialForm)
+  const [deleteId, setDeleteId] = useState('')
 
   useEffect(() => {
     let cancelled = false
@@ -49,9 +57,8 @@ export function EmployeesPage() {
       hrApi.getSedes(),
       hrApi.getDepartamentos(),
       hrApi.getCargos(),
-      hrApi.getRoles(),
     ])
-      .then(([empsRes, sedesRes, deptsRes, cargosRes, rolesRes]) => {
+      .then(([empsRes, sedesRes, deptsRes, cargosRes]) => {
         if (cancelled) return
 
         if (empsRes.status === 'fulfilled') {
@@ -67,7 +74,6 @@ export function EmployeesPage() {
         if (sedesRes.status === 'fulfilled') setSedesOptions(sedesRes.value)
         if (deptsRes.status === 'fulfilled') setDepartamentosOptions(deptsRes.value)
         if (cargosRes.status === 'fulfilled') setCargosOptions(cargosRes.value)
-        if (rolesRes.status === 'fulfilled') setRolesOptions(rolesRes.value)
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -149,6 +155,7 @@ export function EmployeesPage() {
         departamento_id: form.departamento_id,
         cargo_id: form.cargo_id,
         rol_id: form.rol_id,
+        rol_nombre: ''
       })
       setForm(initialForm)
       setErrors({})
@@ -158,6 +165,115 @@ export function EmployeesPage() {
       setApiError(err instanceof Error ? err.message : 'Error al guardar el empleado.')
     } finally {
       setSubmitting(false)
+    }
+  }
+
+  function handleSelectEditEmpleado(selectedId: string) {
+    setEditId(selectedId)
+    if (!selectedId) {
+      setEditForm(initialForm)
+      return
+    }
+    const emp = empleados.find((item) => getEntityId(item, 'empleado_id') === selectedId)
+    if (!emp) return
+
+    const raw = emp as unknown as Record<string, unknown>
+
+    setEditForm({
+      tipo_documento: emp.tipo_documento || 'CI',
+      numero_documento: emp.numero_documento || '',
+      nombres: String(raw.nombres ?? raw.nombre ?? ''),
+      primer_apellido: emp.primer_apellido || '',
+      segundo_apellido: emp.segundo_apellido || '',
+      fecha_nacimiento: emp.fecha_nacimiento ? String(emp.fecha_nacimiento).slice(0, 10) : '',
+      correo_corporativo: emp.correo_corporativo || '',
+      telefono_movil: emp.telefono_movil || '',
+      contacto_emergencia_nombre: emp.contacto_emergencia_nombre || '',
+      contacto_emergencia_telefono: emp.contacto_emergencia_telefono || '',
+      estado_laboral: emp.estado_laboral || 'Activo',
+      banco_nombre: emp.banco_nombre || '',
+      numero_cuenta_bancaria: emp.numero_cuenta_bancaria || '',
+      sede_id: emp.sede_id ? String(emp.sede_id) : '',
+      departamento_id: emp.departamento_id ? String(emp.departamento_id) : '',
+      cargo_id: emp.cargo_id ? String(emp.cargo_id) : '',
+      rol_id: emp.rol_id ? String(emp.rol_id) : '',
+      rol_nombre: emp.rol_nombre || '',
+    })
+  }
+
+  async function handleUpdateEmpleado(e: FormEvent) {
+    e.preventDefault()
+    if (!editId) {
+      setApiError('Seleccione un empleado para editar.')
+      return
+    }
+    if (!editForm.nombres.trim() || !editForm.primer_apellido.trim() || !editForm.fecha_nacimiento) {
+      setApiError('Complete nombres, primer apellido y fecha de nacimiento para actualizar.')
+      return
+    }
+    try {
+      setApiError(null)
+      await hrApi.updateEmpleado(Number(editId), {
+        tipo_documento: editForm.tipo_documento,
+        numero_documento: editForm.numero_documento.trim(),
+        nombres: editForm.nombres.trim(),
+        primer_apellido: editForm.primer_apellido.trim(),
+        segundo_apellido: editForm.segundo_apellido.trim(),
+        fecha_nacimiento: editForm.fecha_nacimiento,
+        correo_corporativo: editForm.correo_corporativo.trim(),
+        telefono_movil: editForm.telefono_movil.trim(),
+        contacto_emergencia_nombre: editForm.contacto_emergencia_nombre.trim(),
+        contacto_emergencia_telefono: editForm.contacto_emergencia_telefono.trim(),
+        estado_laboral: editForm.estado_laboral,
+        banco_nombre: editForm.banco_nombre.trim(),
+        numero_cuenta_bancaria: editForm.numero_cuenta_bancaria.trim(),
+        usuario: DEFAULT_USER,
+        sede_id: editForm.sede_id,
+        departamento_id: editForm.departamento_id,
+        cargo_id: editForm.cargo_id,
+        rol_id: editForm.rol_id,
+      })
+      setEditId('')
+      setEditForm(initialForm)
+      setEmpleados(await hrApi.getEmpleados())
+    } catch (err) {
+      setApiError(err instanceof Error ? err.message : 'Error al actualizar empleado.')
+    }
+  }
+
+  async function handleUpdateBanco(e: FormEvent) {
+    e.preventDefault()
+    if (
+      !updateForm.id ||
+      !updateForm.banco_nombre.trim() ||
+      !updateForm.numero_cuenta_bancaria.trim()
+    ) {
+      setApiError('Complete ID, banco y número de cuenta para actualizar.')
+      return
+    }
+    try {
+      setApiError(null)
+      await hrApi.updateEmpleadoBanco(Number(updateForm.id), {
+        banco_nombre: updateForm.banco_nombre.trim(),
+        numero_cuenta_bancaria: updateForm.numero_cuenta_bancaria.trim(),
+      })
+      setUpdateForm({ id: '', banco_nombre: '', numero_cuenta_bancaria: '' })
+      setEmpleados(await hrApi.getEmpleados())
+    } catch (err) {
+      setApiError(err instanceof Error ? err.message : 'Error al actualizar banco.')
+    }
+  }
+
+  async function handleDeleteEmpleado(e: FormEvent) {
+    e.preventDefault()
+    if (!deleteId) return
+    try {
+      setApiError(null)
+      await hrApi.deleteEmpleado(Number(deleteId))
+      setDeleteId('')
+      setEmpleados(await hrApi.getEmpleados())
+    } catch (err) {
+      setApiError(err instanceof Error ? err.message : 'Error al eliminar empleado.')
     }
   }
 
@@ -173,6 +289,7 @@ export function EmployeesPage() {
           .join(' ')
 
         return {
+          id: getEntityId(emp, 'empleado_id'),
           documento: `${emp.tipo_documento ?? ''} ${emp.numero_documento ?? ''}`.trim(),
           nombreCompleto,
           correo: emp.correo_corporativo ?? '',
@@ -181,6 +298,7 @@ export function EmployeesPage() {
             ? `${emp.banco_nombre} (${emp.numero_cuenta_bancaria ?? ''})`
             : emp.numero_cuenta_bancaria ?? '',
           estado: emp.estado_laboral ?? '',
+          rol: emp.rol_nombre,
         }
       }),
     [empleados],
@@ -188,16 +306,18 @@ export function EmployeesPage() {
 
   const columns = useMemo(
     () => [
+      { title: 'ID', data: 'id' },
       { title: 'Documento', data: 'documento' },
       { title: 'Nombre Completo', data: 'nombreCompleto' },
       { title: 'Correo', data: 'correo' },
       { title: 'Teléfono', data: 'telefono' },
       { title: 'Banco / Cuenta', data: 'banco' },
       { title: 'Estado', data: 'estado' },
+      { title: 'Rol', data: 'rol' },
     ],
     [],
   )
-
+  console.log(empleados);
   return (
     <PageShell title="Empleados" subtitle="Create and manage employee records.">
       <div className="space-y-6">
@@ -331,8 +451,8 @@ export function EmployeesPage() {
                 className={inputClassName}
               >
                 <option value="Activo">Activo</option>
-                <option value="Inactivo">Inactivo</option>
-                <option value="Licencia">Licencia</option>
+                <option value="Suspendido">Suspendido</option>
+                <option value="Baja">Baja</option>
               </select>
             </FormField>
 
@@ -403,11 +523,14 @@ export function EmployeesPage() {
                 className={inputClassName}
               >
                 <option value="">Seleccione una sede</option>
-                {sedesOptions.map((sede) => (
-                  <option key={sede.id} value={sede.id}>
-                    {sede.nombre}
-                  </option>
-                ))}
+                {sedesOptions.map((sede) => {
+                  const sedeId = getEntityId(sede, 'sede_id')
+                  return (
+                    <option key={sedeId} value={sedeId}>
+                      {sede.nombre}
+                    </option>
+                  )
+                })}
               </select>
             </FormField>
 
@@ -419,11 +542,14 @@ export function EmployeesPage() {
                 className={inputClassName}
               >
                 <option value="">Seleccione un departamento</option>
-                {departamentosOptions.map((dept) => (
-                  <option key={dept.id} value={dept.id}>
-                    {dept.nombre}
-                  </option>
-                ))}
+                {departamentosOptions.map((dept) => {
+                  const deptId = getEntityId(dept, 'departamento_id')
+                  return (
+                    <option key={deptId} value={deptId}>
+                      {dept.nombre}
+                    </option>
+                  )
+                })}
               </select>
             </FormField>
 
@@ -435,27 +561,14 @@ export function EmployeesPage() {
                 className={inputClassName}
               >
                 <option value="">Seleccione un cargo</option>
-                {cargosOptions.map((cargo) => (
-                  <option key={cargo.id} value={cargo.id}>
-                    {cargo.nombre}
-                  </option>
-                ))}
-              </select>
-            </FormField>
-
-            <FormField id="emp-rol" label="Rol">
-              <select
-                id="emp-rol"
-                value={form.rol_id}
-                onChange={(e) => updateField('rol_id', e.target.value)}
-                className={inputClassName}
-              >
-                <option value="">Seleccione un rol</option>
-                {rolesOptions.map((rol) => (
-                  <option key={rol.id} value={rol.id}>
-                    {rol.nombre}
-                  </option>
-                ))}
+                {cargosOptions.map((cargo) => {
+                  const cargoId = getEntityId(cargo, 'cargo_id')
+                  return (
+                    <option key={cargoId} value={cargoId}>
+                      {cargo.nombre}
+                    </option>
+                  )
+                })}
               </select>
             </FormField>
           </div>
@@ -473,6 +586,262 @@ export function EmployeesPage() {
               className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:opacity-60"
             >
               {submitting ? 'Guardando...' : 'Guardar Empleado'}
+            </button>
+          </div>
+        </form>
+
+        <div className="grid gap-4 md:grid-cols-2">
+          <form
+            onSubmit={handleUpdateBanco}
+            className="flex flex-wrap items-end gap-3 rounded-lg border border-blue-200 bg-white p-4 shadow-xs"
+          >
+            <div className="w-20">
+              <FormField id="emp-upd-id" label="ID">
+                <input
+                  id="emp-upd-id"
+                  type="number"
+                  min={1}
+                  value={updateForm.id}
+                  onChange={(e) => setUpdateForm({ ...updateForm, id: e.target.value })}
+                  className={inputClassName}
+                />
+              </FormField>
+            </div>
+            <div className="flex-1 min-w-36">
+              <FormField id="emp-upd-banco" label="Nuevo Banco">
+                <input
+                  id="emp-upd-banco"
+                  type="text"
+                  placeholder="Ej. Banco Unión"
+                  value={updateForm.banco_nombre}
+                  onChange={(e) => setUpdateForm({ ...updateForm, banco_nombre: e.target.value })}
+                  className={inputClassName}
+                />
+              </FormField>
+            </div>
+            <div className="flex-1 min-w-36">
+              <FormField id="emp-upd-cuenta" label="Nueva Cuenta">
+                <input
+                  id="emp-upd-cuenta"
+                  type="text"
+                  placeholder="Ej. 100200300"
+                  value={updateForm.numero_cuenta_bancaria}
+                  onChange={(e) =>
+                    setUpdateForm({ ...updateForm, numero_cuenta_bancaria: e.target.value })
+                  }
+                  className={inputClassName}
+                />
+              </FormField>
+            </div>
+            <button
+              type="submit"
+              className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700"
+            >
+              Actualizar Banco
+            </button>
+          </form>
+
+          <form
+            onSubmit={handleDeleteEmpleado}
+            className="flex flex-wrap items-end gap-3 rounded-lg border border-blue-200 bg-white p-4 shadow-xs"
+          >
+            <div className="flex-1">
+              <FormField id="emp-del-id" label="Eliminar Empleado (ID)">
+                <input
+                  id="emp-del-id"
+                  type="number"
+                  min={1}
+                  placeholder="ID"
+                  value={deleteId}
+                  onChange={(e) => setDeleteId(e.target.value)}
+                  className={inputClassName}
+                />
+              </FormField>
+            </div>
+            <button
+              type="submit"
+              className="rounded-md bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-700"
+            >
+              Eliminar
+            </button>
+          </form>
+        </div>
+
+        <form
+          onSubmit={handleUpdateEmpleado}
+          className="rounded-lg border border-blue-200 bg-white p-6 shadow-xs"
+        >
+          <h2 className="mb-4 text-base font-semibold text-blue-950">Editar Empleado</h2>
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <FormField id="edit-emp-select" label="Empleado a Editar" required>
+              <select
+                id="edit-emp-select"
+                value={editId}
+                onChange={(e) => handleSelectEditEmpleado(e.target.value)}
+                className={inputClassName}
+              >
+                <option value="">Seleccione un empleado</option>
+                {empleados.map((emp, index) => {
+                  const id = getEntityId(emp, 'empleado_id')
+                  return (
+                    <option key={id || `edit-emp-${index}`} value={id}>
+                      #{id} - {getEmpleadoNombre(emp)}
+                    </option>
+                  )
+                })}
+              </select>
+            </FormField>
+
+            <FormField id="edit-tipo-doc" label="Tipo de Documento">
+              <select
+                id="edit-tipo-doc"
+                value={editForm.tipo_documento}
+                onChange={(e) => setEditForm((prev) => ({ ...prev, tipo_documento: e.target.value }))}
+                className={inputClassName}
+              >
+                <option value="CI">CI</option>
+                <option value="Pasaporte">Pasaporte</option>
+                <option value="CE">Carnet de Extranjería</option>
+              </select>
+            </FormField>
+
+            <FormField id="edit-num-doc" label="Número de Documento">
+              <input
+                id="edit-num-doc"
+                type="text"
+                value={editForm.numero_documento}
+                onChange={(e) => setEditForm((prev) => ({ ...prev, numero_documento: e.target.value }))}
+                className={inputClassName}
+              />
+            </FormField>
+
+            <FormField id="edit-nombres" label="Nombres" required>
+              <input
+                id="edit-nombres"
+                type="text"
+                value={editForm.nombres}
+                onChange={(e) => setEditForm((prev) => ({ ...prev, nombres: e.target.value }))}
+                className={inputClassName}
+              />
+            </FormField>
+
+            <FormField id="edit-primer-ap" label="Primer Apellido" required>
+              <input
+                id="edit-primer-ap"
+                type="text"
+                value={editForm.primer_apellido}
+                onChange={(e) => setEditForm((prev) => ({ ...prev, primer_apellido: e.target.value }))}
+                className={inputClassName}
+              />
+            </FormField>
+
+            <FormField id="edit-segundo-ap" label="Segundo Apellido">
+              <input
+                id="edit-segundo-ap"
+                type="text"
+                value={editForm.segundo_apellido}
+                onChange={(e) => setEditForm((prev) => ({ ...prev, segundo_apellido: e.target.value }))}
+                className={inputClassName}
+              />
+            </FormField>
+
+            <FormField id="edit-fecha-nac" label="Fecha de Nacimiento" required>
+              <input
+                id="edit-fecha-nac"
+                type="date"
+                value={editForm.fecha_nacimiento}
+                onChange={(e) => setEditForm((prev) => ({ ...prev, fecha_nacimiento: e.target.value }))}
+                className={inputClassName}
+              />
+            </FormField>
+
+            <FormField id="edit-correo" label="Correo Corporativo">
+              <input
+                id="edit-correo"
+                type="email"
+                value={editForm.correo_corporativo}
+                onChange={(e) => setEditForm((prev) => ({ ...prev, correo_corporativo: e.target.value }))}
+                className={inputClassName}
+              />
+            </FormField>
+
+            <FormField id="edit-telefono" label="Teléfono Móvil">
+              <input
+                id="edit-telefono"
+                type="tel"
+                value={editForm.telefono_movil}
+                onChange={(e) => setEditForm((prev) => ({ ...prev, telefono_movil: e.target.value }))}
+                className={inputClassName}
+              />
+            </FormField>
+
+            <FormField id="edit-estado" label="Estado Laboral">
+              <select
+                id="edit-estado"
+                value={editForm.estado_laboral}
+                onChange={(e) => setEditForm((prev) => ({ ...prev, estado_laboral: e.target.value }))}
+                className={inputClassName}
+              >
+                <option value="Activo">Activo</option>
+                <option value="Suspendido">Suspendido</option>
+                <option value="Baja">Baja</option>
+              </select>
+            </FormField>
+
+            <FormField id="edit-emerg-nom" label="Contacto de Emergencia">
+              <input
+                id="edit-emerg-nom"
+                type="text"
+                value={editForm.contacto_emergencia_nombre}
+                onChange={(e) =>
+                  setEditForm((prev) => ({ ...prev, contacto_emergencia_nombre: e.target.value }))
+                }
+                className={inputClassName}
+              />
+            </FormField>
+
+            <FormField id="edit-emerg-tel" label="Teléfono de Emergencia">
+              <input
+                id="edit-emerg-tel"
+                type="tel"
+                value={editForm.contacto_emergencia_telefono}
+                onChange={(e) =>
+                  setEditForm((prev) => ({ ...prev, contacto_emergencia_telefono: e.target.value }))
+                }
+                className={inputClassName}
+              />
+            </FormField>
+
+            <FormField id="edit-banco" label="Banco">
+              <input
+                id="edit-banco"
+                type="text"
+                value={editForm.banco_nombre}
+                onChange={(e) => setEditForm((prev) => ({ ...prev, banco_nombre: e.target.value }))}
+                className={inputClassName}
+              />
+            </FormField>
+
+            <FormField id="edit-cuenta" label="Número de Cuenta Bancaria">
+              <input
+                id="edit-cuenta"
+                type="text"
+                value={editForm.numero_cuenta_bancaria}
+                onChange={(e) =>
+                  setEditForm((prev) => ({ ...prev, numero_cuenta_bancaria: e.target.value }))
+                }
+                className={inputClassName}
+              />
+            </FormField>
+          </div>
+
+          <div className="mt-5 flex justify-end">
+            <button
+              type="submit"
+              className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700"
+            >
+              Actualizar Empleado
             </button>
           </div>
         </form>

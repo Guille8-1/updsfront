@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { getEmpleadoNombre, hrApi } from '../api/hrApi'
+import { getEmpleadoNombre, getEntityId, hrApi } from '../api/hrApi'
 import { FormField, inputClassName } from '../components/FormField'
 import { HrDataTable } from '../components/HrDataTable'
 import { PageShell } from '../components/PageShell'
@@ -46,7 +46,7 @@ export function DocumentosPage() {
   }, [])
 
   const empleadoMap = useMemo(
-    () => new Map(empleados.map((e) => [e.id, getEmpleadoNombre(e)])),
+    () => new Map(empleados.map((e) => [getEntityId(e, 'empleado_id'), getEmpleadoNombre(e)])),
     [empleados],
   )
 
@@ -114,7 +114,7 @@ export function DocumentosPage() {
     () =>
       documentos.map((d) => ({
         id: d.id,
-        empleado: empleadoMap.get(d.empleado_id) ?? `#${d.empleado_id}`,
+        empleado: empleadoMap.get(String(d.empleado_id)) ?? `#${d.empleado_id}`,
         tipo: d.tipo_documento,
         archivo: d.nombre_archivo,
         subida: String(d.fecha_subida).slice(0, 10),
@@ -158,11 +158,14 @@ export function DocumentosPage() {
                 className={inputClassName}
               >
                 <option value="">Seleccione un empleado</option>
-                {empleados.map((emp) => (
-                  <option key={emp.id} value={emp.id}>
-                    {getEmpleadoNombre(emp)}
-                  </option>
-                ))}
+                {empleados.map((emp) => {
+                  const empId = getEntityId(emp, 'empleado_id')
+                  return (
+                    <option key={empId} value={empId}>
+                      {getEmpleadoNombre(emp)}
+                    </option>
+                  )
+                })}
               </select>
             </FormField>
 

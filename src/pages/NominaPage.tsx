@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { getEmpleadoNombre, hrApi } from '../api/hrApi'
+import { getEmpleadoNombre, getEntityId, hrApi } from '../api/hrApi'
 import { FormField, inputClassName } from '../components/FormField'
 import { HrDataTable } from '../components/HrDataTable'
 import { PageShell } from '../components/PageShell'
@@ -59,7 +59,7 @@ export function NominaPage() {
   }, [])
 
   const empleadoMap = useMemo(
-    () => new Map(empleados.map((e) => [e.id, getEmpleadoNombre(e)])),
+    () => new Map(empleados.map((e) => [getEntityId(e, 'empleado_id'), getEmpleadoNombre(e)])),
     [empleados],
   )
 
@@ -177,7 +177,7 @@ export function NominaPage() {
     () =>
       recibos.map((r) => ({
         id: r.id,
-        empleado: empleadoMap.get(r.empleado_id) ?? `#${r.empleado_id}`,
+        empleado: empleadoMap.get(String(r.empleado_id)) ?? `#${r.empleado_id}`,
         ingresos: r.total_ingresos,
         deducciones: r.total_deducciones,
         neto: r.neto_pagar,
@@ -244,11 +244,14 @@ export function NominaPage() {
                   className={inputClassName}
                 >
                   <option value="">Seleccione</option>
-                  {empleados.map((emp) => (
-                    <option key={emp.id} value={emp.id}>
-                      {getEmpleadoNombre(emp)}
-                    </option>
-                  ))}
+                  {empleados.map((emp) => {
+                    const empId = getEntityId(emp, 'empleado_id')
+                    return (
+                      <option key={empId} value={empId}>
+                        {getEmpleadoNombre(emp)}
+                      </option>
+                    )
+                  })}
                 </select>
               </FormField>
 
@@ -415,11 +418,15 @@ export function NominaPage() {
                   className={inputClassName}
                 >
                   <option value="">Seleccione un recibo</option>
-                  {recibos.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      Recibo #{r.id} ({empleadoMap.get(r.empleado_id) ?? `Emp #${r.empleado_id}`})
-                    </option>
-                  ))}
+                  {recibos.map((r) => {
+                    const reciboId = getEntityId(r, 'recibo_id')
+                    return (
+                      <option key={reciboId} value={reciboId}>
+                        Recibo #{reciboId} (
+                        {empleadoMap.get(String(r.empleado_id)) ?? `Emp #${r.empleado_id}`})
+                      </option>
+                    )
+                  })}
                 </select>
               </FormField>
 

@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { hrApi } from '../api/hrApi'
+import { getEntityId, hrApi } from '../api/hrApi'
 import { FormField, inputClassName } from '../components/FormField'
 import { HrDataTable } from '../components/HrDataTable'
 import { PageShell } from '../components/PageShell'
 import type { Cargo } from '../types/hr'
+
+const DEFAULT_USER = 'admin'
 
 interface CargoForm {
   nombre: string
@@ -26,6 +28,8 @@ export function CargosPage() {
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [apiError, setApiError] = useState<string | null>(null)
+  const [updateForm, setUpdateForm] = useState({ id: '', salario_actual: '' })
+  const [deleteId, setDeleteId] = useState('')
 
   async function refreshCargos() {
     try {
@@ -101,9 +105,43 @@ export function CargosPage() {
     }
   }
 
+  async function handleUpdateSalario(e: FormEvent) {
+    e.preventDefault()
+    const salario = Number(updateForm.salario_actual)
+    if (!updateForm.id || !updateForm.salario_actual || Number.isNaN(salario) || salario <= 0) {
+      setApiError('Complete ID y un salario válido mayor a 0.')
+      return
+    }
+    try {
+      setApiError(null)
+      await hrApi.updateCargoSalario(Number(updateForm.id), {
+        salario_actual: salario,
+        usuario: DEFAULT_USER,
+      })
+      setUpdateForm({ id: '', salario_actual: '' })
+      await refreshCargos()
+    } catch (err) {
+      setApiError(err instanceof Error ? err.message : 'Error al actualizar salario.')
+    }
+  }
+
+  async function handleDeleteCargo(e: FormEvent) {
+    e.preventDefault()
+    if (!deleteId) return
+    try {
+      setApiError(null)
+      await hrApi.deleteCargo(Number(deleteId))
+      setDeleteId('')
+      await refreshCargos()
+    } catch (err) {
+      setApiError(err instanceof Error ? err.message : 'Error al eliminar cargo.')
+    }
+  }
+
   const tableData = useMemo(
     () =>
       cargos.map((cargo) => ({
+        id: getEntityId(cargo, 'cargo_id'),
         nombre: cargo.nombre,
         nivel_jerarquico: cargo.nivel_jerarquico,
         salario_actual: Number(cargo.salario_actual).toLocaleString(),
@@ -114,6 +152,7 @@ export function CargosPage() {
 
   const columns = useMemo(
     () => [
+      { title: 'ID', data: 'id' },
       { title: 'Nombre', data: 'nombre' },
       { title: 'Nivel Jerárquico', data: 'nivel_jerarquico' },
       { title: 'Salario Actual', data: 'salario_actual' },
@@ -207,6 +246,70 @@ export function CargosPage() {
             </button>
           </div>
         </form>
+
+        <div className="grid gap-4 md:grid-cols-2">
+          <form
+            onSubmit={handleUpdateSalario}
+            className="flex flex-wrap items-end gap-3 rounded-lg border border-blue-200 bg-white p-4 shadow-xs"
+          >
+            <div className="w-20">
+              <FormField id="cargo-upd-id" label="ID">
+                <input
+                  id="cargo-upd-id"
+                  type="number"
+                  min={1}
+                  value={updateForm.id}
+                  onChange={(e) => setUpdateForm({ ...updateForm, id: e.target.value })}
+                  className={inputClassName}
+                />
+              </FormField>
+            </div>
+            <div className="flex-1">
+              <FormField id="cargo-upd-sal" label="Nuevo Salario">
+                <input
+                  id="cargo-upd-sal"
+                  type="number"
+                  min={1}
+                  placeholder="Ej. 8500"
+                  value={updateForm.salario_actual}
+                  onChange={(e) => setUpdateForm({ ...updateForm, salario_actual: e.target.value })}
+                  className={inputClassName}
+                />
+              </FormField>
+            </div>
+            <button
+              type="submit"
+              className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700"
+            >
+              Actualizar Salario
+            </button>
+          </form>
+
+          <form
+            onSubmit={handleDeleteCargo}
+            className="flex flex-wrap items-end gap-3 rounded-lg border border-blue-200 bg-white p-4 shadow-xs"
+          >
+            <div className="flex-1">
+              <FormField id="cargo-del-id" label="Eliminar Cargo (ID)">
+                <input
+                  id="cargo-del-id"
+                  type="number"
+                  min={1}
+                  placeholder="ID"
+                  value={deleteId}
+                  onChange={(e) => setDeleteId(e.target.value)}
+                  className={inputClassName}
+                />
+              </FormField>
+            </div>
+            <button
+              type="submit"
+              className="rounded-md bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-700"
+            >
+              Eliminar
+            </button>
+          </form>
+        </div>
 
         <div className="overflow-hidden rounded-lg border border-blue-200 bg-white shadow-xs">
           <div className="flex items-center justify-between border-b border-blue-100 bg-blue-50/70 px-6 py-3">

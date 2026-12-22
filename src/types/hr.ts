@@ -35,6 +35,7 @@ export interface Empleado {
   departamento_id: string
   cargo_id: string
   rol_id: string
+  rol_nombre: string
 }
 
 export interface Rol {

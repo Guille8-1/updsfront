@@ -34,12 +34,30 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return response.json() as Promise<T>
 }
 
+export function getEntityId(item: object, ...preferredKeys: string[]): string {
+  const record = item as Record<string, unknown>
+  const candidateKeys = [
+    ...preferredKeys,
+    'id',
+    'Id',
+    'ID',
+    ...Object.keys(record).filter((k) => /^(id_|.*_id)$/i.test(k)),
+  ]
+  for (const key of candidateKeys) {
+    const val = record[key]
+    if (val !== undefined && val !== null && val !== '') {
+      return String(val)
+    }
+  }
+  return ''
+}
+
 export function getEmpleadoNombre(emp: Empleado): string {
   const raw = emp as unknown as Record<string, unknown>
   const nombres = String(raw.nombres ?? raw.nombre ?? '')
   const primerApellido = String(raw.primer_apellido ?? '')
   const segundoApellido = String(raw.segundo_apellido ?? '')
-  return [nombres, primerApellido, segundoApellido].filter(Boolean).join(' ') || `Empleado #${emp.id}`
+  return [nombres, primerApellido, segundoApellido].filter(Boolean).join(' ') || `Empleado #${getEntityId(emp, 'empleado_id')}`
 }
 
 export const hrApi = {
@@ -47,6 +65,8 @@ export const hrApi = {
   getEmpleados: () => request<Empleado[]>('/empleados'),
   createEmpleado: (data: Omit<Empleado, 'id'>) =>
     request<Record<string, unknown>>('/empleados', { method: 'POST', body: JSON.stringify(data) }),
+  updateEmpleado: (id: number, data: Omit<Empleado, 'id' | 'rol_nombre'>) =>
+    request<Record<string, unknown>>(`/empleados/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   updateEmpleadoBanco: (id: number, data: { banco_nombre: string; numero_cuenta_bancaria: string }) =>
     request<Record<string, unknown>>(`/empleados/${id}/banco`, { method: 'PUT', body: JSON.stringify(data) }),
   deleteEmpleado: (id: number) =>
@@ -74,6 +94,10 @@ export const hrApi = {
   getRoles: () => request<Rol[]>('/roles'),
   createRol: (data: Omit<Rol, 'id' | 'modificadoEn'>) =>
     request<Record<string, unknown>>('/roles', { method: 'POST', body: JSON.stringify(data) }),
+  updateRol: (
+    id: number,
+    data: { nombre: string; descripcion: string; usuario: string; status: number },
+  ) => request<Record<string, unknown>>(`/roles/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   updateRolDescripcion: (id: number, data: { descripcion: string; usuario?: string }) =>
     request<Record<string, unknown>>(`/roles/${id}/descripcion`, { method: 'PUT', body: JSON.stringify(data) }),
   deleteRol: (id: number) =>
@@ -228,6 +252,18 @@ export const hrApi = {
     bloqueado: boolean
     usuario?: string
   }) => request<Record<string, unknown>>('/usuarios', { method: 'POST', body: JSON.stringify(data) }),
+  updateUsuario: (
+    id: number,
+    data: {
+      empleado_id: number
+      rol_id: number
+      password_hash?: string
+      mfa_activo: boolean
+      bloqueado: boolean
+      usuario?: string
+      status?: boolean
+    },
+  ) => request<Record<string, unknown>>(`/usuarios/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   updateUsuarioBloqueo: (id: number, data: { bloqueado: boolean; usuario?: string }) =>
     request<Record<string, unknown>>(`/usuarios/${id}/bloqueo`, { method: 'PUT', body: JSON.stringify(data) }),
   deleteUsuario: (id: number) =>

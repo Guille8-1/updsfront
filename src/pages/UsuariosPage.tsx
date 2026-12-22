@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { getEmpleadoNombre, hrApi } from '../api/hrApi'
+import { getEmpleadoNombre, getEntityId, hrApi } from '../api/hrApi'
 import { FormField, inputClassName } from '../components/FormField'
 import { HrDataTable } from '../components/HrDataTable'
 import { PageShell } from '../components/PageShell'
 import type { Empleado, Rol, UsuarioSistema } from '../types/hr'
 
 const DEFAULT_USER = 'admin'
+const DEFAULT_PASSWORD_HASH = '$2a$12$demoHashRrhh0000000000000'
 
 export function UsuariosPage() {
   const [usuarios, setUsuarios] = useState<UsuarioSistema[]>([])
@@ -17,11 +18,18 @@ export function UsuariosPage() {
   const [form, setForm] = useState({
     empleado_id: '',
     rol_id: '',
-    password_hash: '',
     mfa_activo: false,
     bloqueado: false,
   })
   const [updateForm, setUpdateForm] = useState({ id: '', bloqueado: false })
+  const [editId, setEditId] = useState('')
+  const [editForm, setEditForm] = useState({
+    empleado_id: '',
+    rol_id: '',
+    mfa_activo: false,
+    bloqueado: false,
+    status: true,
+  })
   const [deleteId, setDeleteId] = useState('')
 
   async function refresh() {
@@ -46,15 +54,18 @@ export function UsuariosPage() {
   }, [])
 
   const empleadoMap = useMemo(
-    () => new Map(empleados.map((e) => [e.id, getEmpleadoNombre(e)])),
+    () => new Map(empleados.map((e) => [getEntityId(e, 'empleado_id'), getEmpleadoNombre(e)])),
     [empleados],
   )
-  const rolMap = useMemo(() => new Map(roles.map((r) => [r.id, r.nombre])), [roles])
+  const rolMap = useMemo(
+    () => new Map(roles.map((r) => [getEntityId(r, 'rol_id'), r.nombre])),
+    [roles],
+  )
 
   async function handleCreate(e: FormEvent) {
     e.preventDefault()
-    if (!form.empleado_id || !form.rol_id || !form.password_hash.trim()) {
-      setApiError('Seleccione empleado, rol y contraseña.')
+    if (!form.empleado_id || !form.rol_id) {
+      setApiError('Seleccione un empleado y un rol.')
       return
     }
     try {
@@ -62,7 +73,7 @@ export function UsuariosPage() {
       await hrApi.createUsuario({
         empleado_id: Number(form.empleado_id),
         rol_id: Number(form.rol_id),
-        password_hash: form.password_hash.trim(),
+        password_hash: DEFAULT_PASSWORD_HASH,
         mfa_activo: form.mfa_activo,
         bloqueado: form.bloqueado,
         usuario: DEFAULT_USER,
@@ -70,7 +81,6 @@ export function UsuariosPage() {
       setForm({
         empleado_id: '',
         rol_id: '',
-        password_hash: '',
         mfa_activo: false,
         bloqueado: false,
       })
@@ -96,6 +106,62 @@ export function UsuariosPage() {
     }
   }
 
+  function handleSelectEditUsuario(selectedId: string) {
+    setEditId(selectedId)
+    if (!selectedId) {
+      setEditForm({
+        empleado_id: '',
+        rol_id: '',
+        mfa_activo: false,
+        bloqueado: false,
+        status: true,
+      })
+      return
+    }
+    const usr = usuarios.find((item) => getEntityId(item, 'usuario_id') === selectedId)
+    if (!usr) return
+
+    const raw = usr as unknown as Record<string, unknown>
+    setEditForm({
+      empleado_id: usr.empleado_id ? String(usr.empleado_id) : '',
+      rol_id: usr.rol_id ? String(usr.rol_id) : '',
+      mfa_activo: Boolean(usr.mfa_activo),
+      bloqueado: Boolean(usr.bloqueado),
+      status: raw.status === undefined ? true : Boolean(raw.status),
+    })
+  }
+
+  async function handleUpdateUsuario(e: FormEvent) {
+    e.preventDefault()
+    if (!editId || !editForm.empleado_id || !editForm.rol_id) {
+      setApiError('Seleccione un usuario, un empleado y un rol para actualizar.')
+      return
+    }
+    try {
+      setApiError(null)
+      await hrApi.updateUsuario(Number(editId), {
+        empleado_id: Number(editForm.empleado_id),
+        rol_id: Number(editForm.rol_id),
+        password_hash: DEFAULT_PASSWORD_HASH,
+        mfa_activo: editForm.mfa_activo,
+        bloqueado: editForm.bloqueado,
+        usuario: DEFAULT_USER,
+        status: editForm.status,
+      })
+      setEditId('')
+      setEditForm({
+        empleado_id: '',
+        rol_id: '',
+        mfa_activo: false,
+        bloqueado: false,
+        status: true,
+      })
+      await refresh()
+    } catch (err) {
+      setApiError(err instanceof Error ? err.message : 'Error al actualizar usuario.')
+    }
+  }
+
   async function handleDelete(e: FormEvent) {
     e.preventDefault()
     if (!deleteId) return
@@ -111,13 +177,20 @@ export function UsuariosPage() {
 
   const tableData = useMemo(
     () =>
-      usuarios.map((u) => ({
-        id: u.id,
-        empleado: empleadoMap.get(u.empleado_id) ?? `#${u.empleado_id}`,
-        rol: rolMap.get(u.rol_id) ?? `#${u.rol_id}`,
-        mfa: u.mfa_activo ? 'Sí' : 'No',
-        bloqueado: u.bloqueado ? 'Bloqueado' : 'Activo',
-      })),
+      usuarios.map((u) => {
+        const raw = u as unknown as Record<string, unknown>
+        return {
+          id: getEntityId(u, 'usuario_id'),
+          empleado:
+            empleadoMap.get(String(u.empleado_id)) ??
+            (raw.empleado_nombre ? String(raw.empleado_nombre) : `#${u.empleado_id}`),
+          rol:
+            rolMap.get(String(u.rol_id)) ??
+            (raw.rol_nombre ? String(raw.rol_nombre) : `#${u.rol_id}`),
+          mfa: u.mfa_activo ? 'Sí' : 'No',
+          bloqueado: u.bloqueado ? 'Bloqueado' : 'Activo',
+        }
+      }),
     [usuarios, empleadoMap, rolMap],
   )
 
@@ -155,11 +228,14 @@ export function UsuariosPage() {
                 className={inputClassName}
               >
                 <option value="">Seleccione un empleado</option>
-                {empleados.map((emp) => (
-                  <option key={emp.id} value={emp.id}>
-                    {getEmpleadoNombre(emp)}
-                  </option>
-                ))}
+                {empleados.map((emp) => {
+                  const empId = getEntityId(emp, 'empleado_id')
+                  return (
+                    <option key={empId} value={empId}>
+                      {getEmpleadoNombre(emp)}
+                    </option>
+                  )
+                })}
               </select>
             </FormField>
 
@@ -171,22 +247,15 @@ export function UsuariosPage() {
                 className={inputClassName}
               >
                 <option value="">Seleccione un rol</option>
-                {roles.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.nombre}
-                  </option>
-                ))}
+                {roles.map((r) => {
+                  const rolId = getEntityId(r, 'rol_id')
+                  return (
+                    <option key={rolId} value={rolId}>
+                      {r.nombre}
+                    </option>
+                  )
+                })}
               </select>
-            </FormField>
-
-            <FormField id="usr-pass" label="Password / Hash" required>
-              <input
-                id="usr-pass"
-                type="password"
-                value={form.password_hash}
-                onChange={(e) => setForm({ ...form, password_hash: e.target.value })}
-                className={inputClassName}
-              />
             </FormField>
 
             <FormField id="usr-mfa" label="MFA Activo">
@@ -288,6 +357,125 @@ export function UsuariosPage() {
             </button>
           </form>
         </div>
+
+        <form
+          onSubmit={handleUpdateUsuario}
+          className="rounded-lg border border-blue-200 bg-white p-6 shadow-xs"
+        >
+          <h2 className="mb-4 text-base font-semibold text-blue-950">Editar Usuario / Rol</h2>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <FormField id="edit-usr-select" label="Usuario a Editar" required>
+              <select
+                id="edit-usr-select"
+                value={editId}
+                onChange={(e) => handleSelectEditUsuario(e.target.value)}
+                className={inputClassName}
+              >
+                <option value="">Seleccione un usuario</option>
+                {usuarios.map((u, index) => {
+                  const id = getEntityId(u, 'usuario_id')
+                  const empLabel = empleadoMap.get(String(u.empleado_id)) ?? `#${u.empleado_id}`
+                  const rolLabel = rolMap.get(String(u.rol_id)) ?? `#${u.rol_id}`
+                  return (
+                    <option key={id || `edit-usr-${index}`} value={id}>
+                      #{id} - {empLabel} ({rolLabel})
+                    </option>
+                  )
+                })}
+              </select>
+            </FormField>
+
+            <FormField id="edit-usr-emp" label="Empleado" required>
+              <select
+                id="edit-usr-emp"
+                value={editForm.empleado_id}
+                onChange={(e) =>
+                  setEditForm((prev) => ({ ...prev, empleado_id: e.target.value }))
+                }
+                className={inputClassName}
+              >
+                <option value="">Seleccione un empleado</option>
+                {empleados.map((emp, index) => {
+                  const empId = getEntityId(emp, 'empleado_id')
+                  return (
+                    <option key={empId || `edit-usr-emp-${index}`} value={empId}>
+                      {getEmpleadoNombre(emp)}
+                    </option>
+                  )
+                })}
+              </select>
+            </FormField>
+
+            <FormField id="edit-usr-rol" label="Nuevo Rol" required>
+              <select
+                id="edit-usr-rol"
+                value={editForm.rol_id}
+                onChange={(e) => setEditForm((prev) => ({ ...prev, rol_id: e.target.value }))}
+                className={inputClassName}
+              >
+                <option value="">Seleccione un rol</option>
+                {roles.map((r, index) => {
+                  const rolId = getEntityId(r, 'rol_id')
+                  return (
+                    <option key={rolId || `edit-usr-rol-${index}`} value={rolId}>
+                      {r.nombre}
+                    </option>
+                  )
+                })}
+              </select>
+            </FormField>
+
+            <FormField id="edit-usr-mfa" label="MFA Activo">
+              <select
+                id="edit-usr-mfa"
+                value={editForm.mfa_activo ? '1' : '0'}
+                onChange={(e) =>
+                  setEditForm((prev) => ({ ...prev, mfa_activo: e.target.value === '1' }))
+                }
+                className={inputClassName}
+              >
+                <option value="0">No</option>
+                <option value="1">Sí</option>
+              </select>
+            </FormField>
+
+            <FormField id="edit-usr-bloq" label="Bloqueado">
+              <select
+                id="edit-usr-bloq"
+                value={editForm.bloqueado ? '1' : '0'}
+                onChange={(e) =>
+                  setEditForm((prev) => ({ ...prev, bloqueado: e.target.value === '1' }))
+                }
+                className={inputClassName}
+              >
+                <option value="0">No</option>
+                <option value="1">Sí</option>
+              </select>
+            </FormField>
+
+            <FormField id="edit-usr-status" label="Estado">
+              <select
+                id="edit-usr-status"
+                value={editForm.status ? '1' : '0'}
+                onChange={(e) =>
+                  setEditForm((prev) => ({ ...prev, status: e.target.value === '1' }))
+                }
+                className={inputClassName}
+              >
+                <option value="1">Activo (1)</option>
+                <option value="0">Inactivo (0)</option>
+              </select>
+            </FormField>
+          </div>
+          <div className="mt-4 flex justify-end">
+            <button
+              type="submit"
+              className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+            >
+              Actualizar Usuario
+            </button>
+          </div>
+        </form>
 
         <div className="overflow-hidden rounded-lg border border-blue-200 bg-white shadow-xs">
           <div className="flex items-center justify-between border-b border-blue-100 bg-blue-50/70 px-6 py-3">

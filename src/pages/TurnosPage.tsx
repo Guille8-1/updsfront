@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { getEmpleadoNombre, hrApi } from '../api/hrApi'
+import { getEmpleadoNombre, getEntityId, hrApi } from '../api/hrApi'
 import { FormField, inputClassName } from '../components/FormField'
 import { HrDataTable } from '../components/HrDataTable'
 import { PageShell } from '../components/PageShell'
@@ -54,7 +54,7 @@ export function TurnosPage() {
   }, [])
 
   const empleadoMap = useMemo(
-    () => new Map(empleados.map((emp) => [emp.id, getEmpleadoNombre(emp)])),
+    () => new Map(empleados.map((emp) => [getEntityId(emp, 'empleado_id'), getEmpleadoNombre(emp)])),
     [empleados],
   )
 
@@ -125,7 +125,7 @@ export function TurnosPage() {
       turnos.map((t) => ({
         id: t.id,
         nombre: t.nombre,
-        empleado: empleadoMap.get(t.empleado_id) ?? `Empleado #${t.empleado_id}`,
+        empleado: empleadoMap.get(String(t.empleado_id)) ?? `Empleado #${t.empleado_id}`,
         hora_entrada: t.hora_entrada,
         hora_salida: t.hora_salida,
         minutos_tolerancia: t.minutos_tolerancia,
@@ -181,11 +181,14 @@ export function TurnosPage() {
                 className={inputClassName}
               >
                 <option value="">Seleccione un empleado</option>
-                {empleados.map((emp) => (
-                  <option key={emp.id} value={emp.id}>
-                    {getEmpleadoNombre(emp)}
-                  </option>
-                ))}
+                {empleados.map((emp) => {
+                  const empId = getEntityId(emp, 'empleado_id')
+                  return (
+                    <option key={empId} value={empId}>
+                      {getEmpleadoNombre(emp)}
+                    </option>
+                  )
+                })}
               </select>
             </FormField>
 

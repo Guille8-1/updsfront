@@ -1,17 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { hrApi } from '../api/hrApi'
+import { getEmpleadoNombre, getEntityId, hrApi } from '../api/hrApi'
 import { FormField, inputClassName } from '../components/FormField'
 import { HrDataTable } from '../components/HrDataTable'
 import { PageShell } from '../components/PageShell'
 import type { Empleado, Sede } from '../types/hr'
-
-function getEmpleadoNombre(emp: Empleado): string {
-  const raw = emp as unknown as Record<string, unknown>
-  const nombres = String(raw.nombres ?? raw.nombre ?? '')
-  const primerApellido = String(raw.primer_apellido ?? '')
-  const segundoApellido = String(raw.segundo_apellido ?? '')
-  return [nombres, primerApellido, segundoApellido].filter(Boolean).join(' ') || `Empleado #${emp.id}`
-}
 
 interface SedeForm {
   nombre: string
@@ -41,6 +33,8 @@ export function OfficesPage() {
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [apiError, setApiError] = useState<string | null>(null)
+  const [updateForm, setUpdateForm] = useState({ id: '', direccion: '' })
+  const [deleteId, setDeleteId] = useState('')
 
   async function refreshSedes() {
     try {
@@ -125,19 +119,52 @@ export function OfficesPage() {
     }
   }
 
+  async function handleUpdateDireccion(e: FormEvent) {
+    e.preventDefault()
+    if (!updateForm.id || !updateForm.direccion.trim()) {
+      setApiError('Complete ID y nueva dirección para actualizar.')
+      return
+    }
+    try {
+      setApiError(null)
+      await hrApi.updateSedeDireccion(Number(updateForm.id), {
+        direccion: updateForm.direccion.trim(),
+        usuario: DEFAULT_USER,
+      })
+      setUpdateForm({ id: '', direccion: '' })
+      await refreshSedes()
+    } catch (err) {
+      setApiError(err instanceof Error ? err.message : 'Error al actualizar dirección.')
+    }
+  }
+
+  async function handleDeleteSede(e: FormEvent) {
+    e.preventDefault()
+    if (!deleteId) return
+    try {
+      setApiError(null)
+      await hrApi.deleteSede(Number(deleteId))
+      setDeleteId('')
+      await refreshSedes()
+    } catch (err) {
+      setApiError(err instanceof Error ? err.message : 'Error al eliminar sede.')
+    }
+  }
+
   const empleadoMap = useMemo(
-    () => new Map(empleados.map((emp) => [emp.id, getEmpleadoNombre(emp)])),
+    () => new Map(empleados.map((emp) => [getEntityId(emp, 'empleado_id'), getEmpleadoNombre(emp)])),
     [empleados],
   )
 
   const tableData = useMemo(
     () =>
       sedes.map((sede) => ({
+        id: getEntityId(sede, 'sede_id'),
         nombre: sede.nombre,
         ciudad: sede.ciudad,
         direccion: sede.direccion,
         zona_horaria: sede.zona_horaria,
-        encargado: empleadoMap.get(sede.empleado_id) ?? sede.empleado_id,
+        encargado: empleadoMap.get(String(sede.empleado_id)) ?? sede.empleado_id,
         usuario: sede.usuario,
         estado: Number(sede.status) === 1 ? 'Activo' : 'Inactivo',
       })),
@@ -146,6 +173,7 @@ export function OfficesPage() {
 
   const columns = useMemo(
     () => [
+      { title: 'ID', data: 'id' },
       { title: 'Nombre', data: 'nombre' },
       { title: 'Ciudad', data: 'ciudad' },
       { title: 'Dirección', data: 'direccion' },
@@ -225,11 +253,14 @@ export function OfficesPage() {
                 className={inputClassName}
               >
                 <option value="">Seleccione un encargado</option>
-                {empleados.map((emp) => (
-                  <option key={emp.id} value={emp.id}>
-                    {getEmpleadoNombre(emp)}
-                  </option>
-                ))}
+                {empleados.map((emp) => {
+                  const empId = getEntityId(emp, 'empleado_id')
+                  return (
+                    <option key={empId} value={empId}>
+                      {getEmpleadoNombre(emp)}
+                    </option>
+                  )
+                })}
               </select>
             </FormField>
 
@@ -262,6 +293,69 @@ export function OfficesPage() {
             </button>
           </div>
         </form>
+
+        <div className="grid gap-4 md:grid-cols-2">
+          <form
+            onSubmit={handleUpdateDireccion}
+            className="flex flex-wrap items-end gap-3 rounded-lg border border-blue-200 bg-white p-4 shadow-xs"
+          >
+            <div className="w-20">
+              <FormField id="sede-upd-id" label="ID">
+                <input
+                  id="sede-upd-id"
+                  type="number"
+                  min={1}
+                  value={updateForm.id}
+                  onChange={(e) => setUpdateForm({ ...updateForm, id: e.target.value })}
+                  className={inputClassName}
+                />
+              </FormField>
+            </div>
+            <div className="flex-1">
+              <FormField id="sede-upd-dir" label="Nueva Dirección">
+                <input
+                  id="sede-upd-dir"
+                  type="text"
+                  placeholder="Ej. Av. Arce #2100"
+                  value={updateForm.direccion}
+                  onChange={(e) => setUpdateForm({ ...updateForm, direccion: e.target.value })}
+                  className={inputClassName}
+                />
+              </FormField>
+            </div>
+            <button
+              type="submit"
+              className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700"
+            >
+              Actualizar Dirección
+            </button>
+          </form>
+
+          <form
+            onSubmit={handleDeleteSede}
+            className="flex flex-wrap items-end gap-3 rounded-lg border border-blue-200 bg-white p-4 shadow-xs"
+          >
+            <div className="flex-1">
+              <FormField id="sede-del-id" label="Eliminar Sede (ID)">
+                <input
+                  id="sede-del-id"
+                  type="number"
+                  min={1}
+                  placeholder="ID"
+                  value={deleteId}
+                  onChange={(e) => setDeleteId(e.target.value)}
+                  className={inputClassName}
+                />
+              </FormField>
+            </div>
+            <button
+              type="submit"
+              className="rounded-md bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-700"
+            >
+              Eliminar
+            </button>
+          </form>
+        </div>
 
         <div className="overflow-hidden rounded-lg border border-blue-200 bg-white shadow-xs">
           <div className="flex items-center justify-between border-b border-blue-100 bg-blue-50/70 px-6 py-3">

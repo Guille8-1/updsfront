@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { getEmpleadoNombre, hrApi } from '../api/hrApi'
+import { getEmpleadoNombre, getEntityId, hrApi } from '../api/hrApi'
 import { FormField, inputClassName } from '../components/FormField'
 import { HrDataTable } from '../components/HrDataTable'
 import { PageShell } from '../components/PageShell'
@@ -51,7 +51,7 @@ export function AsistenciasPage() {
   }, [])
 
   const empleadoMap = useMemo(
-    () => new Map(empleados.map((emp) => [emp.id, getEmpleadoNombre(emp)])),
+    () => new Map(empleados.map((emp) => [getEntityId(emp, 'empleado_id'), getEmpleadoNombre(emp)])),
     [empleados],
   )
 
@@ -122,7 +122,7 @@ export function AsistenciasPage() {
     () =>
       asistencias.map((a) => ({
         id: a.id,
-        empleado: empleadoMap.get(a.empleado_id) ?? `Empleado #${a.empleado_id}`,
+        empleado: empleadoMap.get(String(a.empleado_id)) ?? `Empleado #${a.empleado_id}`,
         fecha: String(a.fecha).slice(0, 10),
         entrada: a.hora_entrada_real,
         salida: a.hora_salida_real ?? '-',
@@ -170,11 +170,14 @@ export function AsistenciasPage() {
                 className={inputClassName}
               >
                 <option value="">Seleccione un empleado</option>
-                {empleados.map((emp) => (
-                  <option key={emp.id} value={emp.id}>
-                    {getEmpleadoNombre(emp)}
-                  </option>
-                ))}
+                {empleados.map((emp) => {
+                  const empId = getEntityId(emp, 'empleado_id')
+                  return (
+                    <option key={empId} value={empId}>
+                      {getEmpleadoNombre(emp)}
+                    </option>
+                  )
+                })}
               </select>
             </FormField>
 
@@ -239,8 +242,9 @@ export function AsistenciasPage() {
                 className={inputClassName}
               >
                 <option value="Presente">Presente</option>
-                <option value="Atraso">Atraso</option>
                 <option value="Falta">Falta</option>
+                <option value="Justificado">Justificado</option>
+                <option value="Descanso">Descanso</option>
               </select>
             </FormField>
           </div>

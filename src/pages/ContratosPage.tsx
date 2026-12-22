@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { getEmpleadoNombre, hrApi } from '../api/hrApi'
+import { getEmpleadoNombre, getEntityId, hrApi } from '../api/hrApi'
 import { FormField, inputClassName } from '../components/FormField'
 import { HrDataTable } from '../components/HrDataTable'
 import { PageShell } from '../components/PageShell'
@@ -30,7 +30,7 @@ export function ContratosPage() {
 
   const [updateForm, setUpdateForm] = useState({
     id: '',
-    modalidad: 'Híbrido',
+    modalidad: 'Hibrido',
     es_actual: true,
   })
   const [deleteId, setDeleteId] = useState('')
@@ -65,15 +65,21 @@ export function ContratosPage() {
   }, [])
 
   const empleadoMap = useMemo(
-    () => new Map(empleados.map((e) => [e.id, getEmpleadoNombre(e)])),
+    () => new Map(empleados.map((e) => [getEntityId(e, 'empleado_id'), getEmpleadoNombre(e)])),
     [empleados],
   )
-  const cargoMap = useMemo(() => new Map(cargos.map((c) => [c.id, c.nombre])), [cargos])
+  const cargoMap = useMemo(
+    () => new Map(cargos.map((c) => [getEntityId(c, 'cargo_id'), c.nombre])),
+    [cargos],
+  )
   const deptMap = useMemo(
-    () => new Map(departamentos.map((d) => [d.id, d.nombre])),
+    () => new Map(departamentos.map((d) => [getEntityId(d, 'departamento_id'), d.nombre])),
     [departamentos],
   )
-  const sedeMap = useMemo(() => new Map(sedes.map((s) => [s.id, s.nombre])), [sedes])
+  const sedeMap = useMemo(
+    () => new Map(sedes.map((s) => [getEntityId(s, 'sede_id'), s.nombre])),
+    [sedes],
+  )
 
   async function handleCreate(e: FormEvent) {
     e.preventDefault()
@@ -128,7 +134,7 @@ export function ContratosPage() {
         es_actual: updateForm.es_actual,
         usuario: DEFAULT_USER,
       })
-      setUpdateForm({ id: '', modalidad: 'Híbrido', es_actual: true })
+      setUpdateForm({ id: '', modalidad: 'Hibrido', es_actual: true })
       await refresh()
     } catch (err) {
       setApiError(err instanceof Error ? err.message : 'Error al actualizar modalidad.')
@@ -152,10 +158,10 @@ export function ContratosPage() {
     () =>
       contratos.map((c) => ({
         id: c.id,
-        empleado: empleadoMap.get(c.empleado_id) ?? `#${c.empleado_id}`,
-        cargo: cargoMap.get(c.cargo_id) ?? `#${c.cargo_id}`,
-        departamento: deptMap.get(c.departamento_id) ?? `#${c.departamento_id}`,
-        sede: sedeMap.get(c.sede_id) ?? `#${c.sede_id}`,
+        empleado: empleadoMap.get(String(c.empleado_id)) ?? `#${c.empleado_id}`,
+        cargo: cargoMap.get(String(c.cargo_id)) ?? `#${c.cargo_id}`,
+        departamento: deptMap.get(String(c.departamento_id)) ?? `#${c.departamento_id}`,
+        sede: sedeMap.get(String(c.sede_id)) ?? `#${c.sede_id}`,
         tipo: c.tipo_contrato,
         modalidad: c.modalidad,
         inicio: String(c.fecha_inicio).slice(0, 10),
@@ -202,11 +208,14 @@ export function ContratosPage() {
                 className={inputClassName}
               >
                 <option value="">Seleccione un empleado</option>
-                {empleados.map((emp) => (
-                  <option key={emp.id} value={emp.id}>
-                    {getEmpleadoNombre(emp)}
-                  </option>
-                ))}
+                {empleados.map((emp) => {
+                  const empId = getEntityId(emp, 'empleado_id')
+                  return (
+                    <option key={empId} value={empId}>
+                      {getEmpleadoNombre(emp)}
+                    </option>
+                  )
+                })}
               </select>
             </FormField>
 
@@ -218,11 +227,14 @@ export function ContratosPage() {
                 className={inputClassName}
               >
                 <option value="">Seleccione un cargo</option>
-                {cargos.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nombre}
-                  </option>
-                ))}
+                {cargos.map((c) => {
+                  const cargoId = getEntityId(c, 'cargo_id')
+                  return (
+                    <option key={cargoId} value={cargoId}>
+                      {c.nombre}
+                    </option>
+                  )
+                })}
               </select>
             </FormField>
 
@@ -234,11 +246,14 @@ export function ContratosPage() {
                 className={inputClassName}
               >
                 <option value="">Seleccione un departamento</option>
-                {departamentos.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.nombre}
-                  </option>
-                ))}
+                {departamentos.map((d) => {
+                  const deptId = getEntityId(d, 'departamento_id')
+                  return (
+                    <option key={deptId} value={deptId}>
+                      {d.nombre}
+                    </option>
+                  )
+                })}
               </select>
             </FormField>
 
@@ -250,11 +265,14 @@ export function ContratosPage() {
                 className={inputClassName}
               >
                 <option value="">Seleccione una sede</option>
-                {sedes.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.nombre}
-                  </option>
-                ))}
+                {sedes.map((s) => {
+                  const sedeId = getEntityId(s, 'sede_id')
+                  return (
+                    <option key={sedeId} value={sedeId}>
+                      {s.nombre}
+                    </option>
+                  )
+                })}
               </select>
             </FormField>
 
@@ -267,7 +285,8 @@ export function ContratosPage() {
               >
                 <option value="Indefinido">Indefinido</option>
                 <option value="Plazo Fijo">Plazo Fijo</option>
-                <option value="Consultoría">Consultoría</option>
+                <option value="Pasantia">Pasantía</option>
+                <option value="Consultoria">Consultoría</option>
               </select>
             </FormField>
 
@@ -279,7 +298,7 @@ export function ContratosPage() {
                 className={inputClassName}
               >
                 <option value="Presencial">Presencial</option>
-                <option value="Híbrido">Híbrido</option>
+                <option value="Hibrido">Híbrido</option>
                 <option value="Remoto">Remoto</option>
               </select>
             </FormField>
@@ -352,7 +371,7 @@ export function ContratosPage() {
                   className={inputClassName}
                 >
                   <option value="Presencial">Presencial</option>
-                  <option value="Híbrido">Híbrido</option>
+                  <option value="Hibrido">Híbrido</option>
                   <option value="Remoto">Remoto</option>
                 </select>
               </FormField>

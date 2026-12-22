@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { hrApi } from '../api/hrApi'
+import { getEntityId, hrApi } from '../api/hrApi'
 import { FormField, inputClassName } from '../components/FormField'
 import { HrDataTable } from '../components/HrDataTable'
 import { PageShell } from '../components/PageShell'
@@ -35,6 +35,10 @@ export function RolesPage() {
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [apiError, setApiError] = useState<string | null>(null)
+  const [updateForm, setUpdateForm] = useState({ id: '', descripcion: '' })
+  const [editId, setEditId] = useState('')
+  const [editForm, setEditForm] = useState({ nombre: '', descripcion: '', status: '1' })
+  const [deleteId, setDeleteId] = useState('')
 
   async function refreshRoles() {
     try {
@@ -104,9 +108,86 @@ export function RolesPage() {
     }
   }
 
+  async function handleUpdateDescripcion(e: FormEvent) {
+    e.preventDefault()
+    if (!updateForm.id || !updateForm.descripcion.trim()) {
+      setApiError('Complete ID y nueva descripción para actualizar.')
+      return
+    }
+    try {
+      setApiError(null)
+      await hrApi.updateRolDescripcion(Number(updateForm.id), {
+        descripcion: updateForm.descripcion.trim(),
+        usuario: DEFAULT_USER,
+      })
+      setUpdateForm({ id: '', descripcion: '' })
+      await refreshRoles()
+    } catch (err) {
+      setApiError(err instanceof Error ? err.message : 'Error al actualizar descripción.')
+    }
+  }
+
+  function handleSelectEditRol(selectedId: string) {
+    setEditId(selectedId)
+    if (!selectedId) {
+      setEditForm({ nombre: '', descripcion: '', status: '1' })
+      return
+    }
+    const rol = roles.find((item) => getEntityId(item, 'rol_id') === selectedId)
+    if (!rol) return
+
+    const raw = rol as unknown as Record<string, unknown>
+    const statusVal = raw.status === false || raw.status === 0 ? '0' : '1'
+    setEditForm({
+      nombre: rol.nombre || '',
+      descripcion: rol.descripcion || '',
+      status: statusVal,
+    })
+  }
+
+  async function handleUpdateRol(e: FormEvent) {
+    e.preventDefault()
+    if (!editId) {
+      setApiError('Seleccione un rol para editar.')
+      return
+    }
+    if (!editForm.nombre.trim() || !editForm.descripcion.trim()) {
+      setApiError('Complete nombre y descripción para actualizar el rol.')
+      return
+    }
+    try {
+      setApiError(null)
+      await hrApi.updateRol(Number(editId), {
+        nombre: editForm.nombre.trim(),
+        descripcion: editForm.descripcion.trim(),
+        usuario: DEFAULT_USER,
+        status: Number(editForm.status),
+      })
+      setEditId('')
+      setEditForm({ nombre: '', descripcion: '', status: '1' })
+      await refreshRoles()
+    } catch (err) {
+      setApiError(err instanceof Error ? err.message : 'Error al actualizar el rol.')
+    }
+  }
+
+  async function handleDeleteRol(e: FormEvent) {
+    e.preventDefault()
+    if (!deleteId) return
+    try {
+      setApiError(null)
+      await hrApi.deleteRol(Number(deleteId))
+      setDeleteId('')
+      await refreshRoles()
+    } catch (err) {
+      setApiError(err instanceof Error ? err.message : 'Error al eliminar rol.')
+    }
+  }
+
   const tableData = useMemo(
     () =>
       roles.map((rol) => ({
+        id: getEntityId(rol, 'rol_id'),
         nombre: rol.nombre,
         descripcion: rol.descripcion,
         modificadoEn: formatDate(rol.modificadoEn),
@@ -116,6 +197,7 @@ export function RolesPage() {
 
   const columns = useMemo(
     () => [
+      { title: 'ID', data: 'id' },
       { title: 'Nombre', data: 'nombre' },
       { title: 'Descripción', data: 'descripcion' },
       { title: 'Modificado En', data: 'modificadoEn' },
@@ -175,6 +257,140 @@ export function RolesPage() {
               className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-700 disabled:opacity-60"
             >
               {submitting ? 'Guardando...' : 'Guardar Rol'}
+            </button>
+          </div>
+        </form>
+
+        <div className="grid gap-4 md:grid-cols-2">
+          <form
+            onSubmit={handleUpdateDescripcion}
+            className="flex flex-wrap items-end gap-3 rounded-lg border border-blue-200 bg-white p-4 shadow-xs"
+          >
+            <div className="w-20">
+              <FormField id="rol-upd-id" label="ID">
+                <input
+                  id="rol-upd-id"
+                  type="number"
+                  min={1}
+                  value={updateForm.id}
+                  onChange={(e) => setUpdateForm({ ...updateForm, id: e.target.value })}
+                  className={inputClassName}
+                />
+              </FormField>
+            </div>
+            <div className="flex-1">
+              <FormField id="rol-upd-desc" label="Nueva Descripción">
+                <input
+                  id="rol-upd-desc"
+                  type="text"
+                  placeholder="Ej. Acceso administrativo"
+                  value={updateForm.descripcion}
+                  onChange={(e) => setUpdateForm({ ...updateForm, descripcion: e.target.value })}
+                  className={inputClassName}
+                />
+              </FormField>
+            </div>
+            <button
+              type="submit"
+              className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700"
+            >
+              Actualizar Descripción
+            </button>
+          </form>
+
+          <form
+            onSubmit={handleDeleteRol}
+            className="flex flex-wrap items-end gap-3 rounded-lg border border-blue-200 bg-white p-4 shadow-xs"
+          >
+            <div className="flex-1">
+              <FormField id="rol-del-id" label="Eliminar Rol (ID)">
+                <input
+                  id="rol-del-id"
+                  type="number"
+                  min={1}
+                  placeholder="ID"
+                  value={deleteId}
+                  onChange={(e) => setDeleteId(e.target.value)}
+                  className={inputClassName}
+                />
+              </FormField>
+            </div>
+            <button
+              type="submit"
+              className="rounded-md bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-700"
+            >
+              Eliminar
+            </button>
+          </form>
+        </div>
+
+        <form
+          onSubmit={handleUpdateRol}
+          className="rounded-lg border border-blue-200 bg-white p-6 shadow-xs"
+        >
+          <h2 className="mb-4 text-base font-semibold text-blue-950">Editar Rol</h2>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <FormField id="edit-rol-select" label="Rol a Editar" required>
+              <select
+                id="edit-rol-select"
+                value={editId}
+                onChange={(e) => handleSelectEditRol(e.target.value)}
+                className={inputClassName}
+              >
+                <option value="">Seleccione un rol</option>
+                {roles.map((rol, index) => {
+                  const id = getEntityId(rol, 'rol_id')
+                  return (
+                    <option key={id || `edit-rol-${index}`} value={id}>
+                      #{id} - {rol.nombre}
+                    </option>
+                  )
+                })}
+              </select>
+            </FormField>
+
+            <FormField id="edit-rol-nombre" label="Nombre" required>
+              <input
+                id="edit-rol-nombre"
+                type="text"
+                value={editForm.nombre}
+                onChange={(e) => setEditForm((prev) => ({ ...prev, nombre: e.target.value }))}
+                className={inputClassName}
+              />
+            </FormField>
+
+            <FormField id="edit-rol-status" label="Estado">
+              <select
+                id="edit-rol-status"
+                value={editForm.status}
+                onChange={(e) => setEditForm((prev) => ({ ...prev, status: e.target.value }))}
+                className={inputClassName}
+              >
+                <option value="1">Activo (1)</option>
+                <option value="0">Inactivo (0)</option>
+              </select>
+            </FormField>
+
+            <div className="sm:col-span-2 lg:col-span-3">
+              <FormField id="edit-rol-desc" label="Descripción" required>
+                <textarea
+                  id="edit-rol-desc"
+                  rows={2}
+                  value={editForm.descripcion}
+                  onChange={(e) =>
+                    setEditForm((prev) => ({ ...prev, descripcion: e.target.value }))
+                  }
+                  className={inputClassName}
+                />
+              </FormField>
+            </div>
+          </div>
+          <div className="mt-4 flex justify-end">
+            <button
+              type="submit"
+              className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+            >
+              Actualizar Rol
             </button>
           </div>
         </form>

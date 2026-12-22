@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { getEmpleadoNombre, hrApi } from '../api/hrApi'
+import { getEmpleadoNombre, getEntityId, hrApi } from '../api/hrApi'
 import { FormField, inputClassName } from '../components/FormField'
 import { HrDataTable } from '../components/HrDataTable'
 import { PageShell } from '../components/PageShell'
@@ -27,12 +27,17 @@ export function VacationsPage() {
   // Solicitud de ausencia / vacación form
   const [solForm, setSolForm] = useState({
     empleado_id: '',
-    tipo_ausencia: 'Vacaciones',
+    tipo_ausencia: 'Vacacion',
     fecha_inicio: '',
     fecha_fin: '',
     dias_totales: '1',
     estado: 'Pendiente',
   })
+  const [solErrors, setSolErrors] = useState<{
+    empleado_id?: string
+    fecha_inicio?: string
+    fecha_fin?: string
+  }>({})
   const [solUpdate, setSolUpdate] = useState({ id: '', estado: 'Aprobado' })
   const [solDeleteId, setSolDeleteId] = useState('')
 
@@ -69,7 +74,7 @@ export function VacationsPage() {
   }, [])
 
   const empleadoMap = useMemo(
-    () => new Map(empleados.map((emp) => [emp.id, getEmpleadoNombre(emp)])),
+    () => new Map(empleados.map((emp) => [getEntityId(emp, 'empleado_id'), getEmpleadoNombre(emp)])),
     [empleados],
   )
 
@@ -129,14 +134,46 @@ export function VacationsPage() {
     }
   }
 
+  function updateSolDates(field: 'fecha_inicio' | 'fecha_fin', value: string) {
+    setSolForm((prev) => {
+      const next = { ...prev, [field]: value }
+      if (next.fecha_inicio && next.fecha_fin) {
+        const start = new Date(`${next.fecha_inicio}T00:00:00`)
+        const end = new Date(`${next.fecha_fin}T00:00:00`)
+        const diffDays = Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1
+        if (diffDays > 0) {
+          next.dias_totales = String(diffDays)
+        }
+      }
+      return next
+    })
+    setSolErrors((prev) => ({ ...prev, [field]: undefined }))
+  }
+
   async function handleCreateSolicitud(e: FormEvent) {
     e.preventDefault()
-    if (!solForm.empleado_id || !solForm.fecha_inicio || !solForm.fecha_fin) {
-      setApiError('Complete empleado, fecha de inicio y fecha de fin.')
+
+    const nextErrors: { empleado_id?: string; fecha_inicio?: string; fecha_fin?: string } = {}
+    if (!solForm.empleado_id) {
+      nextErrors.empleado_id = 'Seleccione un empleado.'
+    }
+    if (!solForm.fecha_inicio) {
+      nextErrors.fecha_inicio = 'Seleccione la fecha de inicio.'
+    }
+    if (!solForm.fecha_fin) {
+      nextErrors.fecha_fin = 'Seleccione la fecha de fin.'
+    } else if (solForm.fecha_inicio && solForm.fecha_fin < solForm.fecha_inicio) {
+      nextErrors.fecha_fin = 'La fecha de fin no puede ser anterior a la fecha de inicio.'
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setSolErrors(nextErrors)
       return
     }
+
     try {
       setApiError(null)
+      setSolErrors({})
       await hrApi.createSolicitudAusencia({
         empleado_id: Number(solForm.empleado_id),
         tipo_ausencia: solForm.tipo_ausencia,
@@ -148,7 +185,7 @@ export function VacationsPage() {
       })
       setSolForm({
         empleado_id: '',
-        tipo_ausencia: 'Vacaciones',
+        tipo_ausencia: 'Vacacion',
         fecha_inicio: '',
         fecha_fin: '',
         dias_totales: '1',
@@ -193,7 +230,7 @@ export function VacationsPage() {
     () =>
       saldos.map((s) => ({
         id: s.id,
-        empleado: empleadoMap.get(s.empleado_id) ?? `Empleado #${s.empleado_id}`,
+        empleado: empleadoMap.get(String(s.empleado_id)) ?? `Empleado #${s.empleado_id}`,
         anio_periodo: s.anio_periodo,
         dias_ganados: s.dias_ganados,
         dias_tomados: s.dias_tomados,
@@ -218,7 +255,7 @@ export function VacationsPage() {
     () =>
       solicitudes.map((sol) => ({
         id: sol.id,
-        empleado: empleadoMap.get(sol.empleado_id) ?? `Empleado #${sol.empleado_id}`,
+        empleado: empleadoMap.get(String(sol.empleado_id)) ?? `Empleado #${sol.empleado_id}`,
         tipo_ausencia: sol.tipo_ausencia,
         fecha_inicio: String(sol.fecha_inicio).slice(0, 10),
         fecha_fin: String(sol.fecha_fin).slice(0, 10),
@@ -240,7 +277,7 @@ export function VacationsPage() {
     ],
     [],
   )
-
+  console.log(solForm)
   return (
     <PageShell
       title="Vacaciones y Ausencias"
@@ -257,25 +294,33 @@ export function VacationsPage() {
         <section className="space-y-4">
           <form
             onSubmit={handleCreateSolicitud}
+            noValidate
             className="rounded-lg border border-blue-200 bg-white p-6 shadow-xs"
           >
             <h2 className="mb-4 text-base font-semibold text-blue-950">
               Nueva Solicitud de Vacaciones / Ausencia
             </h2>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              <FormField id="sol-emp" label="Empleado" required>
+              <FormField id="sol-emp" label="Empleado" required error={solErrors.empleado_id}>
                 <select
                   id="sol-emp"
                   value={solForm.empleado_id}
-                  onChange={(e) => setSolForm({ ...solForm, empleado_id: e.target.value })}
+                  onChange={(e) => {
+                    const value = e.target.value
+                    setSolForm((prev) => ({ ...prev, empleado_id: value }))
+                    setSolErrors((prev) => ({ ...prev, empleado_id: undefined }))
+                  }}
                   className={inputClassName}
                 >
                   <option value="">Seleccione un empleado</option>
-                  {empleados.map((emp) => (
-                    <option key={emp.id} value={emp.id}>
-                      {getEmpleadoNombre(emp)}
-                    </option>
-                  ))}
+                  {empleados.map((emp, index) => {
+                    const empId = getEntityId(emp, 'empleado_id')
+                    return (
+                      <option key={empId || `emp-${index}`} value={empId}>
+                        {getEmpleadoNombre(emp)}
+                      </option>
+                    )
+                  })}
                 </select>
               </FormField>
 
@@ -283,12 +328,16 @@ export function VacationsPage() {
                 <select
                   id="sol-tipo"
                   value={solForm.tipo_ausencia}
-                  onChange={(e) => setSolForm({ ...solForm, tipo_ausencia: e.target.value })}
+                  onChange={(e) => {
+                    const value = e.target.value
+                    setSolForm((prev) => ({ ...prev, tipo_ausencia: value }))
+                  }}
                   className={inputClassName}
                 >
-                  <option value="Vacaciones">Vacaciones</option>
-                  <option value="Licencia Médica">Licencia Médica</option>
-                  <option value="Permiso Personal">Permiso Personal</option>
+                  <option value="Vacacion">Vacación</option>
+                  <option value="Baja Medica">Baja Médica</option>
+                  <option value="Licencia con Goce">Licencia con Goce</option>
+                  <option value="Licencia sin Goce">Licencia sin Goce</option>
                 </select>
               </FormField>
 
@@ -299,27 +348,30 @@ export function VacationsPage() {
                   min={0.5}
                   step="0.5"
                   value={solForm.dias_totales}
-                  onChange={(e) => setSolForm({ ...solForm, dias_totales: e.target.value })}
+                  onChange={(e) => {
+                    const value = e.target.value
+                    setSolForm((prev) => ({ ...prev, dias_totales: value }))
+                  }}
                   className={inputClassName}
                 />
               </FormField>
 
-              <FormField id="sol-inicio" label="Fecha Inicio" required>
+              <FormField id="sol-inicio" label="Fecha Inicio" required error={solErrors.fecha_inicio}>
                 <input
                   id="sol-inicio"
                   type="date"
                   value={solForm.fecha_inicio}
-                  onChange={(e) => setSolForm({ ...solForm, fecha_inicio: e.target.value })}
+                  onChange={(e) => updateSolDates('fecha_inicio', e.target.value)}
                   className={inputClassName}
                 />
               </FormField>
 
-              <FormField id="sol-fin" label="Fecha Fin" required>
+              <FormField id="sol-fin" label="Fecha Fin" required error={solErrors.fecha_fin}>
                 <input
                   id="sol-fin"
                   type="date"
                   value={solForm.fecha_fin}
-                  onChange={(e) => setSolForm({ ...solForm, fecha_fin: e.target.value })}
+                  onChange={(e) => updateSolDates('fecha_fin', e.target.value)}
                   className={inputClassName}
                 />
               </FormField>
@@ -328,7 +380,10 @@ export function VacationsPage() {
                 <select
                   id="sol-estado"
                   value={solForm.estado}
-                  onChange={(e) => setSolForm({ ...solForm, estado: e.target.value })}
+                  onChange={(e) => {
+                    const value = e.target.value
+                    setSolForm((prev) => ({ ...prev, estado: value }))
+                  }}
                   className={inputClassName}
                 >
                   <option value="Pendiente">Pendiente</option>
@@ -450,11 +505,14 @@ export function VacationsPage() {
                   className={inputClassName}
                 >
                   <option value="">Seleccione un empleado</option>
-                  {empleados.map((emp) => (
-                    <option key={emp.id} value={emp.id}>
-                      {getEmpleadoNombre(emp)}
-                    </option>
-                  ))}
+                  {empleados.map((emp, index) => {
+                    const empId = getEntityId(emp, 'empleado_id')
+                    return (
+                      <option key={empId || `saldo-emp-${index}`} value={empId}>
+                        {getEmpleadoNombre(emp)}
+                      </option>
+                    )
+                  })}
                 </select>
               </FormField>
 

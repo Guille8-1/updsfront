@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { hrApi } from '../api/hrApi'
+import { getEntityId, hrApi } from '../api/hrApi'
 import { FormField, inputClassName } from '../components/FormField'
 import { HrDataTable } from '../components/HrDataTable'
 import { PageShell } from '../components/PageShell'
@@ -26,6 +26,8 @@ export function DepartmentsPage() {
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [apiError, setApiError] = useState<string | null>(null)
+  const [updateForm, setUpdateForm] = useState({ id: '', descripcion: '' })
+  const [deleteId, setDeleteId] = useState('')
 
   async function refreshDepartamentos() {
     try {
@@ -96,9 +98,42 @@ export function DepartmentsPage() {
     }
   }
 
+  async function handleUpdateDescripcion(e: FormEvent) {
+    e.preventDefault()
+    if (!updateForm.id || !updateForm.descripcion.trim()) {
+      setApiError('Complete ID y nueva descripción para actualizar.')
+      return
+    }
+    try {
+      setApiError(null)
+      await hrApi.updateDepartamentoDescripcion(Number(updateForm.id), {
+        descripcion: updateForm.descripcion.trim(),
+        usuario: DEFAULT_USER,
+      })
+      setUpdateForm({ id: '', descripcion: '' })
+      await refreshDepartamentos()
+    } catch (err) {
+      setApiError(err instanceof Error ? err.message : 'Error al actualizar descripción.')
+    }
+  }
+
+  async function handleDeleteDepartamento(e: FormEvent) {
+    e.preventDefault()
+    if (!deleteId) return
+    try {
+      setApiError(null)
+      await hrApi.deleteDepartamento(Number(deleteId))
+      setDeleteId('')
+      await refreshDepartamentos()
+    } catch (err) {
+      setApiError(err instanceof Error ? err.message : 'Error al eliminar departamento.')
+    }
+  }
+
   const tableData = useMemo(
     () =>
       departamentos.map((dept) => ({
+        id: getEntityId(dept, 'departamento_id'),
         nombre: dept.nombre,
         descripcion: dept.descripcion,
         usuario: dept.usuario,
@@ -109,6 +144,7 @@ export function DepartmentsPage() {
 
   const columns = useMemo(
     () => [
+      { title: 'ID', data: 'id' },
       { title: 'Nombre', data: 'nombre' },
       { title: 'Descripción', data: 'descripcion' },
       { title: 'Usuario', data: 'usuario' },
@@ -186,6 +222,69 @@ export function DepartmentsPage() {
             </button>
           </div>
         </form>
+
+        <div className="grid gap-4 md:grid-cols-2">
+          <form
+            onSubmit={handleUpdateDescripcion}
+            className="flex flex-wrap items-end gap-3 rounded-lg border border-blue-200 bg-white p-4 shadow-xs"
+          >
+            <div className="w-20">
+              <FormField id="dept-upd-id" label="ID">
+                <input
+                  id="dept-upd-id"
+                  type="number"
+                  min={1}
+                  value={updateForm.id}
+                  onChange={(e) => setUpdateForm({ ...updateForm, id: e.target.value })}
+                  className={inputClassName}
+                />
+              </FormField>
+            </div>
+            <div className="flex-1">
+              <FormField id="dept-upd-desc" label="Nueva Descripción">
+                <input
+                  id="dept-upd-desc"
+                  type="text"
+                  placeholder="Ej. Desarrollo e infraestructura"
+                  value={updateForm.descripcion}
+                  onChange={(e) => setUpdateForm({ ...updateForm, descripcion: e.target.value })}
+                  className={inputClassName}
+                />
+              </FormField>
+            </div>
+            <button
+              type="submit"
+              className="rounded-md bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700"
+            >
+              Actualizar Descripción
+            </button>
+          </form>
+
+          <form
+            onSubmit={handleDeleteDepartamento}
+            className="flex flex-wrap items-end gap-3 rounded-lg border border-blue-200 bg-white p-4 shadow-xs"
+          >
+            <div className="flex-1">
+              <FormField id="dept-del-id" label="Eliminar Departamento (ID)">
+                <input
+                  id="dept-del-id"
+                  type="number"
+                  min={1}
+                  placeholder="ID"
+                  value={deleteId}
+                  onChange={(e) => setDeleteId(e.target.value)}
+                  className={inputClassName}
+                />
+              </FormField>
+            </div>
+            <button
+              type="submit"
+              className="rounded-md bg-red-600 px-3 py-2 text-sm font-medium text-white hover:bg-red-700"
+            >
+              Eliminar
+            </button>
+          </form>
+        </div>
 
         <div className="overflow-hidden rounded-lg border border-blue-200 bg-white shadow-xs">
           <div className="flex items-center justify-between border-b border-blue-100 bg-blue-50/70 px-6 py-3">
